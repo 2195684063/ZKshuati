@@ -1,19 +1,19 @@
 {
-  "name": "智能控制刷题工具",
-  "short_name": "智能刷题",
-  "description": "智能控制全套单选/多选/填空/判断刷题，离线可用",
-  "start_url": "./ha",
+  "name": "智能刷题",
+  "short_name": "刷题",
+  "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f5f7fa",
-  "theme_color": "#409eff",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#6c5ce7",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "https://pwa-icons.vercel.app/icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "https://pwa-icons.vercel.app/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
