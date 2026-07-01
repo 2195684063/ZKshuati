@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>智能控制刷题-无弹窗背诵版</title>
+    <style>
+        * {box-sizing: border-box; font-family: "Microsoft Yahei", sans-serif;}
+        body {padding: 12px; background: #f7f8fa; margin: 0; font-size:15px;}
+        button {
+            padding: 10px 12px; border: none; border-radius: 6px;
+            cursor: pointer; font-size: 14px; margin: 4px;
+            min-height:44px;
+        }
+        .purple {background: #9b59b6; color: #fff;}
+        .blue {background: #409eff; color: #fff;}
+        .gray {background: #606266; color: #fff;}
+        .red {background: #f56c6c; color: #fff;}
+        .green {background: #13ce66; color: #fff;}
+        .orange {background: #e6a23c; color:#fff;}
+        .tip-box {
+            background: #fff; padding: 16px; border-radius: 8px;
+            margin: 12px 0; font-size: 15px; line-height: 1.6;
+        }
+        .question-box {
+            background: #fff; padding: 16px; border-radius: 8px;
+            margin-top: 12px; font-size: 16px;
+        }
+        /* 背诵全文区块样式 */
+        .recite-full-box {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 12px;
+            white-space: pre-wrap;
+            line-height: 1.8;
+            font-size: 15px;
+            max-height: 75vh;
+            overflow-y: auto;
+        }
+        .opt-item {
+            padding: 12px 12px; border: 1px solid #eee;
+            border-radius: 6px; margin: 8px 0;
+            cursor: pointer;
+            transition: all 0.2s;
+            min-height:48px;
+        }
+        .opt-item:active {
+            background: #e6f0ff;
+            border-color: #409eff;
+        }
+        .opt-judge {
+            width: 120px;
+            display: inline-block;
+            text-align: center;
+        }
+        .opt-right {
+            background: #e6f7e6 !important;
+            border:1px solid #67c23a !important;
+            color:#2d882d;
+        }
+        .opt-wrong {
+            background: #fee !important;
+            border:1px solid #f56c6c !important;
+            color:#c42828;
+        }
+        .btn-group-bottom {margin-top: 20px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+        .input-num {padding:10px; width:100px; border:1px solid #ccc; border-radius:4px; font-size:16px;}
+        .modal {
+            position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5);
+            display:none; align-items:center; justify-content:center; z-index:999; padding:10px;
+        }
+        .modal-content {
+            background:#fff; padding:20px; border-radius:8px; width:100%; max-width:600px; max-height:85vh; overflow-y:auto;
+        }
+        .answer-wrap {margin-top:16px;}
+        /* 填空输入框平板适配 */
+        .fill-input {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            margin: 10px 0;
+            min-height:48px;
+        }
+    </style>
+    <!-- PWA规范顺序：主题色meta -> manifest -> serviceWorker脚本 -->
+    <meta name="theme-color" content="#409eff">
+    <link rel="manifest" href="./manifest.json">
+    <script>
+        if('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./pwabuilder-sw.js')
+                .catch(err => console.log("SW注册失败：", err));
+            });
+        }
+    </script>
+</head>
+<body>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+        <button class="blue" onclick="filterUnit(0)">全部章节</button>
+        <button class="blue" onclick="filterUnit(1)">第一章</button>
+        <button class="blue" onclick="filterUnit(2)">第二章</button>
+        <button class="blue" onclick="filterUnit(3)">第三章</button>
+        <button class="blue" onclick="filterUnit(4)">第四章</button>
+        <button class="blue" onclick="filterUnit(7)">判断题专项</button>
+        <button class="red" onclick="openErrorModal()">错题集</button>
+        <button class="orange" onclick="openRandomModal()">随机组卷</button>
+        <button class="green" onclick="switchReciteView()">背诵模式(全文整合)</button>
+        <button class="purple" onclick="pushWeakQues()">薄弱题推送</button>
+        <button class="gray" onclick="clearAllRecord()">清空所有作答记录</button>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; align-items:center;">
+        <button class="red" onclick="addCurrentToError()">加入错题</button>
+        <span>跳转题号：</span>
+        <input class="input-num" id="jumpNum" type="number" placeholder="数字" onkeydown="if(event.key==='Enter')jumpQuestion()">
+        <button class="blue" onclick="jumpQuestion()">跳转</button>
+    </div>
+
+    <div class="tip-box" id="tipText">
+        <b>使用说明：</b><br>
+        1. 自由翻页：无需答题，上下题、跳转题号随时切换<br>
+        2. 作答自动保存：切换章节/随机卷不会清除答案，仅刷新页面才清空记录<br>
+        3. 背诵模式：直接切换页面展示当前全部题目+答案解析文本，无弹窗可直接复制
+    </div>
+    <div id="countText"></div>
+    <!-- 刷题区域容器 -->
+    <div id="mainView">
+        <div class="question-box" id="questionBox"></div>
+        <div class="btn-group-bottom" id="pageBtns"></div>
+    </div>
+    <!-- 背诵全文容器 默认隐藏 -->
+    <div id="reciteView" style="display:none;">
+        <div style="margin-bottom:10px;">
+            <button class="blue" onclick="switchQuizView()">返回刷题界面</button>
+            <button class="orange" onclick="copyReciteAllText()">一键复制全部背诵文本</button>
+        </div>
+        <div class="recite-full-box" id="reciteTextContent"></div>
+    </div>
+
+    <!-- 随机组卷弹窗 -->
+    <div class="modal" id="randomModal">
+        <div class="modal-content">
+            <h3>自定义随机组卷</h3>
+            <p>抽取题量：<input type="number" id="randCount" value="20" min="1"></p>
+            <p>限定章节：
+                <select id="randUnit">
+                    <option value="0">全部章节</option>
+                    <option value="1">第一章</option>
+                    <option value="2">第二章</option>
+                    <option value="3">第三章</option>
+                    <option value="4">第四章</option>
+                    <option value="7">判断题专项</option>
+                </select>
+            </p>
+            <p>难度筛选：
+                <select id="randLevel">
+                    <option value="all">全部难度</option>
+                    <option value="简单">简单</option>
+                    <option value="中等">中等</option>
+                    <option value="困难">困难</option>
+                </select>
+            </p>
+            <div style="margin-top:12px; display:flex; gap:8px;">
+                <button class="blue" onclick="createRandomPaper()">生成随机试卷</button>
+                <button class="gray" onclick="closeRandomModal()">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 错题筛选弹窗 -->
+    <div class="modal" id="errorModal">
+        <div class="modal-content">
+            <h3>错题筛选重刷</h3>
+            <p>难度筛选：
+                <select id="errLevel">
+                    <option value="all">全部难度</option>
+                    <option value="简单">简单</option>
+                    <option value="中等">中等</option>
+                    <option value="困难">困难</option>
+                </select>
+            </p>
+            <p>按章节筛选：
+                <select id="errUnit">
+                    <option value="0">全部章节错题</option>
+                    <option value="1">第一章错题</option>
+                    <option value="2">第二章错题</option>
+                    <option value="3">第三章错题</option>
+                    <option value="4">第四章错题</option>
+                    <option value="7">判断题错题</option>
+                </select>
+            </p>
+            <div style="margin-top:12px; display:flex; gap:8px;">
+                <button class="red" onclick="filterErrorBank()">筛选错题开始刷题</button>
+                <button class="gray" onclick="closeErrorModal()">取消</button>
+            </div>
+        </div>
+    </div>
+
+
+<script>
+// 内置题库（含单选、判断、填空示例）
+const builtInQuestionBank = [
+    {
+        "question": "1. 模糊控制器设计中，将精确量转换为模糊量的过程称为以下哪一项？（1.5分）",
+        "options": [
+            "A. 规则提取",
+            "B. 去模糊化",
+            "C. 模糊推理",
+            "D. 模糊化"
+        ],
+        "answer": "D",
+        "resolve": "将精确的输入量按照隶属度函数转化为模糊语言变量（模糊集合）的过程称为“模糊化”（Fuzzification）；与之相对，将模糊推理得到的模糊量转换回精确量的过程称为“去模糊化”（Defuzzification）。",
+        "unit": 1,
+        "point": "模糊控制基础",
+        "level": "中等"
+    },
+    {
+        "question": "2. 根据课程内容，智能控制的核心特点是以下哪一项？（1.5分）",
+        "options": [
+            "A. 仅依赖精确数学模型",
+            "B. 仅适用于单输入-单输出系统",
+            "C. 不需要反馈机制",
+            "D. 具有学习、抽象、推理、决策及自适应能力"
+        ],
+        "answer": "D",
+        "resolve": "智能控制的本质区别于传统控制在于：不依赖精确的数学模型，而是模拟人类智能，具备学习、抽象、推理、决策和自适应等能力，能够处理多输入多输出、非线性、强不确定性的复杂系统。",
+        "unit": 1,
+        "point": "智能控制概述",
+        "level": "简单"
+    },
+    {
+        "question": "3. 经典控制理论的研究对象主要是以下哪种系统？（1.5分）",
+        "options": [
+            "A. 单输入-单输出系统（SISO）",
+            "B. 非线性系统",
+            "C. 多输入-多输出系统（MIMO）",
+            "D. 不确定系统"
+        ],
+        "answer": "A",
+        "resolve": "经典控制理论主要研究单输入-单输出（SISO）线性定常系统，通常用传递函数和频率响应法进行分析；现代控制理论研究多输入-多输出（MIMO）系统。",
+        "unit": 1,
+        "point": "控制理论分类",
+        "level": "简单"
+    },
+    {
+        "question": "4. LMS算法中定义的损失函数是？（1.6分）",
+        "options": [
+            "A. 误差平方和",
+            "B. 对数似然",
+            "C. 绝对误差和",
+            "D. 交叉熵"
+        ],
+        "answer": "A",
+        "resolve": "LMS（最小均方）算法以均方误差（误差平方和）作为性能指标，通过梯度下降使期望输出与实际输出之间误差的平方和最小化，从而调整权值。",
+        "unit": 2,
+        "point": "LMS自适应算法",
+        "level": "中等"
+    },
+    {
+        "question": "5. 梯度下降算法中，参数更新公式的方向是？（1.6分）",
+        "options": [
+            "A. 正梯度方向",
+            "B. 任意方向",
+            "C. 负梯度方向",
+            "D. 随机方向"
+        ],
+        "answer": "C",
+        "resolve": "梯度下降法的目标是使损失函数最小化，而梯度方向是函数值上升最快的方向，因此参数应沿负梯度方向更新，才能使损失函数值下降。",
+        "unit": 2,
+        "point": "梯度下降优化",
+        "level": "中等"
+    },
+    {
+        "question": "6. 模糊集合的隶属度函数取值范围是（）（1.5分）",
+        "options": [
+            "A. (−∞, 0]",
+            "B. [0, +∞)",
+            "C. [0, 1]",
+            "D. (−∞, +∞)"
+        ],
+        "answer": "C",
+        "resolve": "模糊集合的隶属度函数µ(x)表示元素属于该模糊集合的程度，其取值范围规定为闭区间[0,1]，0表示完全不属于，1表示完全属于，介于两者之间表示不同程度的隶属。",
+        "unit": 3,
+        "point": "模糊集合基础",
+        "level": "简单"
+    },
+    {
+        "question": "7. BP算法中计算误差导数的步骤属于？（1.6分）",
+        "options": [
+            "A. 正向传播",
+            "B. 反向传播",
+            "C. 损失计算",
+            "D. 权重初始化"
+        ],
+        "answer": "B",
+        "resolve": "BP（误差反向传播）算法分为两个阶段：正向传播计算各层输出；反向传播则从输出层开始，逐层计算误差对各层权值的偏导数（误差导数），并据此更新权值。",
+        "unit": 2,
+        "point": "BP神经网络",
+        "level": "中等"
+    },
+    {
+        "question": "8. 单层感知器学习算法的收敛准则不包括以下哪一项？（1.5分）",
+        "options": [
+            "A. 两次迭代之间的权重变化很小",
+            "B. 训练数据全部正确分类",
+            "C. 达到预设的最大迭代次数",
+            "D. 误差小于最大允许误差"
+        ],
+        "answer": "B",
+        "resolve": "单层感知器的收敛准则通常包括：权值变化很小、误差小于允许误差、达到最大迭代次数等工程上常用的停止条件。“训练数据全部正确分类”是感知器收敛定理所保证的理想结果，而不是设计算法时设定的“收敛准则”本身，故不属于收敛准则的选项。",
+        "unit": 2,
+        "point": "单层感知器",
+        "level": "困难"
+    },
+    {
+        "question": "9. 单层感知器的主要局限性在于？（1.5分）",
+        "options": [
+            "A. 需要大量训练数据",
+            "B. 无法处理非线性数据",
+            "C. 训练速度过慢",
+            "D. 只能解决线性可分问题"
+        ],
+        "answer": "D",
+        "resolve": "单层感知器本质上是一个线性分类器，只能解决线性可分问题（如 AND、OR），无法解决 XOR 等非线性可分问题，这是其最核心的局限性，后来通过引入多层感知器（MLP）和反向传播算法得以突破。",
+        "unit": 2,
+        "point": "单层感知器局限",
+        "level": "简单"
+    },
+    {
+        "question": "10. Adaline由谁提出？（1.5分）",
+        "options": [
+            "A. Geoffrey Hinton",
+            "B. Frank Rosenblatt",
+            "C. Bernard Widrow和Ted Hoff",
+            "D. Yann LeCun"
+        ],
+        "answer": "C",
+        "resolve": "Adaline（Adaptive Linear Neuron）由斯坦福大学的 Bernard Widrow 及其研究生 Ted Hoff 于1959/1960年提出，使用 LMS（最小均方）算法进行权值调整，是最早的自适应线性神经元之一。",
+        "unit": 2,
+        "point": "Adaline神经元",
+        "level": "中等"
+    },
+    {
+        "question": "11. 正则化RBF网络的隐含层中心通常如何确定？（1.6分）",
+        "options": [
+            "A. 随机初始化",
+            "B. 直接使用训练样本",
+            "C. 通过K-means聚类",
+            "D. 手动指定"
+        ],
+        "answer": "B",
+        "resolve": "正则化RBF网络的隐含层中心直接采用训练样本，这是其与广义RBF网络（中心由训练算法/聚类确定）的主要区别之一。",
+        "unit": 2,
+        "point": "RBF神经网络",
+        "level": "困难"
+    },
+    {
+        "question": "12. 以下哪种是最常用的径向基函数？（1.6分）",
+        "options": [
+            "A. 线性函数",
+            "B. 余弦函数",
+            "C. 高斯函数",
+            "D. 正弦函数"
+        ],
+        "answer": "C",
+        "resolve": "高斯函数 φ(x)=exp(-‖x-c‖²/(2σ²)) 是最常用的径向基函数，具有局部性强、光滑、易于求导等优良特性，广泛应用于 RBF 神经网络、插值和支持向量机。",
+        "unit": 2,
+        "point": "径向基函数",
+        "level": "简单"
+    },
+    {
+        "question": "13. 下列不属于模糊集合表示方法的是（）（1.5分）",
+        "options": [
+            "A. 积分表示法",
+            "B. 扎德表示法",
+            "C. 向量表示法",
+            "D. 序偶表示法"
+        ],
+        "answer": "A",
+        "resolve": "模糊集合常用的表示方法包括：扎德（Zadeh）表示法、序偶表示法、向量表示法（针对离散有限论域）。连续论域虽用类似积分符号∫µ(x)/x dx的形式书写，但通常仍归入“扎德表示法”的连续形式，并未单独列为一种表示方法，故选A。",
+        "unit": 3,
+        "point": "模糊集合表示",
+        "level": "中等"
+    },
+    {
+        "question": "14. 单层感知器的基本组成部分不包括以下哪一项？（1.5分）",
+        "options": [
+            "A. 隐藏层神经元",
+            "B. 二元阈值单元",
+            "C. 输入层神经元",
+            "D. 线性组合器"
+        ],
+        "answer": "A",
+        "resolve": "单层感知器只有输入层和输出层，没有隐藏层。其基本组成包括输入层神经元、对输入加权求和的线性组合器，以及将结果映射为0/1的二元阈值（激活）单元。",
+        "unit": 2,
+        "point": "单层感知器结构",
+        "level": "简单"
+    },
+    {
+        "question": "15. 在水箱液位模糊控制中，当液位h远小于设定值H时，阀门VA的控制策略是？（1.5分）",
+        "options": [
+            "A. 保持当前开度",
+            "B. 开大阀门且开度变化正小",
+            "C. 开大阀门且开度变化正大",
+            "D. 关小阀门"
+        ],
+        "answer": "C",
+        "resolve": "当液位h远小于设定值H时，误差（H−h）很大，说明水位严重不足，需要尽快补水，因此应大幅开大进水阀门，即控制策略为“开大阀门且开度变化正大”。",
+        "unit": 4,
+        "point": "模糊控制实例-水箱液位",
+        "level": "中等"
+    },
+    {
+        "question": "16. T-S模糊模型是由哪两位学者提出的？（1.5分）",
+        "options": [
+            "A. Hopfield和Elman",
+            "B. Takagi和Sugeno",
+            "C. PID和Smith",
+            "D. Zadeh和Mamdani"
+        ],
+        "answer": "B",
+        "resolve": "T-S模糊模型（Takagi-Sugeno模糊模型）由日本学者Takagi（高木）和Sugeno（菅野）于1985年提出，其特点是规则后件为输入变量的（线性）函数，而非模糊集合。",
+        "unit": 3,
+        "point": "T-S模糊模型",
+        "level": "简单"
+    },
+    {
+        "question": "17. RBF 径向基网络的典型结构特点是（）（1.6分）",
+        "options": [
+            "A. 无隐含层",
+            "B. 最多三层隐含层",
+            "C. 固定单隐含层",
+            "D. 可设置多层隐含层"
+        ],
+        "answer": "C",
+        "resolve": "RBF网络的典型结构是三层网络：输入层、单一的隐含层（隐含层节点采用径向基函数）、输出层，隐含层固定为一层，这是RBF网络与可任意设置多层隐含层的BP网络的重要区别之一。",
+        "unit": 2,
+        "point": "RBF网络结构",
+        "level": "中等"
+    },
+    {
+        "question": "18. 水箱液位系统的论域（伯德图）应呈现典型哪类系统特性？（1.5分）",
+        "options": [
+            "A. 三阶系统",
+            "B. 二阶系统",
+            "C. 一阶系统",
+            "D. 高阶系统"
+        ],
+        "answer": "C",
+        "resolve": "水箱液位系统可由质量守恒方程推导出一阶常微分方程，传递函数具有一阶惯性环节形式 G(s)=K/(Ts+1)，论域及伯德图呈现典型的一阶系统特性，表现为单一转折频率和-20dB/dec的斜率。",
+        "unit": 4,
+        "point": "水箱被控对象特性",
+        "level": "中等"
+    },
+    {
+        "question": "19. 1974年，哪位学者首次将模糊控制应用于蒸汽机控制，宣告了模糊控制的诞生？（1.5分）",
+        "options": [
+            "A. L.A. Zadeh",
+            "B. E.H. Mamdani",
+            "C. Seiji Yasunobu",
+            "D. L.P. Holmblad"
+        ],
+        "answer": "B",
+        "resolve": "1974年，英国学者E.H. Mamdani首次将模糊控制应用于蒸汽机控制，标志着模糊控制的诞生。Zadeh提出模糊集合理论（1965年），Holmblad实现水泥窑模糊控制商业化（1982年），Yasunobu开发仙台地铁模糊系统（1987年运行）。",
+        "unit": 3,
+        "point": "模糊控制发展史",
+        "level": "简单"
+    },
+    {
+        "question": "20. 与Mamdani型模糊控制器相比，T-S型模糊控制器的主要优势不包括？（1.5分）",
+        "options": [
+            "A. 计算复杂度低",
+            "B. 更适合数据驱动建模",
+            "C. 便于与线性控制理论结合",
+            "D. 完全不需要专家经验"
+        ],
+        "answer": "D",
+        "resolve": "T-S模糊控制器计算简单、适合数据驱动建模且可结合线性控制理论，但并非完全不需要专家经验（如输入模糊划分、初始规则先验知识仍需专家经验）。",
+        "unit": 3,
+        "point": "Mamdani与T-S模糊控制器对比",
+        "level": "中等"
+    },
+    {
+        "question": "21. 在分类任务中，用于直观评价模型分类效果的核心工具是（）（1.6分）",
+        "options": [
+            "A. 均方误差 MSE",
+            "B. 迭代轮数 Epochs",
+            "C. 相关系数 R",
+            "D. 混淆矩阵"
+        ],
+        "answer": "D",
+        "resolve": "混淆矩阵（Confusion Matrix）是分类任务中直观评价模型效果的核心工具，能清晰展示 TP、TN、FP、FN 四种情况，并由此导出精确率、召回率、F1-Score 等指标；均方误差、相关系数主要用于回归/拟合问题评估。",
+        "unit": 2,
+        "point": "模型分类评估",
+        "level": "简单"
+    },
+    {
+        "question": "22. BP神经网络通常不包括以下哪个层？（1.6分）",
+        "options": [
+            "A. 隐含层",
+            "B. 输出层",
+            "C. 输入层",
+            "D. 循环层"
+        ],
+        "answer": "D",
+        "resolve": "BP神经网络属于前馈多层网络，结构包含输入层、一个或多个隐含层、输出层，信号单向传播，不包含循环层；循环层是 RNN（循环神经网络）的特征结构。",
+        "unit": 2,
+        "point": "BP网络结构",
+        "level": "简单"
+    },
+    {
+        "question": "23. 在模糊集合中，α-截集是（）（1.5分）",
+        "options": [
+            "A. 隶属度大于等于α的元素组成的集合",
+            "B. 隶属度小于等于α的元素组成的集合",
+            "C. 隶属度大于α的元素组成的集合",
+            "D. 隶属度小于α的元素组成的集合"
+        ],
+        "answer": "A",
+        "resolve": "模糊集合A的α-截集Aα定义为 {x | μA(x) ≥ α}，即隶属度大于等于α的所有元素构成的经典集合，需注意与严格截集（>α）的区别。",
+        "unit": 3,
+        "point": "模糊集合α截集",
+        "level": "中等"
+    },
+    {
+        "question": "24. 从集合A到集合B的模糊关系R是笛卡尔积A×B的一个（）（1.5分）",
+        "options": [
+            "A. 模糊子集",
+            "B. 有限子集",
+            "C. 经典子集",
+            "D. 空集"
+        ],
+        "answer": "A",
+        "resolve": "模糊关系是指笛卡尔积A×B上的模糊子集，即 R: A×B → [0,1]，其隶属度函数μR(a,b)表示a与b之间关联强度。",
+        "unit": 3,
+        "point": "模糊关系定义",
+        "level": "中等"
+    },
+    {
+        "question": "25. 模糊集合与经典集合的区别在于（）（1.4分）",
+        "options": [
+            "A. 模糊集合可以描述模糊概念",
+            "B. 模糊集合的运算与经典集合完全相同",
+            "C. 经典集合无法描述模糊概念",
+            "D. 模糊集合的元素具有隶属度",
+            "E. 经典集合的元素关系是明确的"
+        ],
+        "answer": "A,C,D,E",
+        "resolve": "模糊集合与经典集合的核心区别：A 模糊集合可描述模糊概念（如“高个子”）；C 经典集合无法描述模糊概念；D 元素具有隶属度（[0,1]连续值）；E 经典集合元素关系是明确的（属于/不属于）。B 错误：模糊集合的运算（如并、交）虽借鉴经典集合，但基于 max/min 或 t-范数，与经典集合运算并不完全相同。",
+        "unit": 3,
+        "point": "模糊集合与经典集合对比",
+        "level": "中等"
+    },
+    {
+        "question": "26. LMS算法中参数更新的依据包括哪些？（多选）（1.4分）",
+        "options": [
+            "A. 误差梯度",
+            "B. 样本输入",
+            "C. 目标输出",
+            "D. 动量项",
+            "E. 学习率"
+        ],
+        "answer": "A,B,C,E",
+        "resolve": "LMS算法参数更新公式 w(k+1)=w(k)+η·e(k)·x(k)，依据包括误差梯度、学习率、样本输入和目标输出；动量项是带动量梯度下降的扩展，不属于标准LMS算法的组成部分。",
+        "unit": 2,
+        "point": "LMS算法更新规则",
+        "level": "中等"
+    },
+    {
+        "question": "27. 关于二分类评价指标 TP、FN、FP、TN，释义正确的有（）（1.5分）",
+        "options": [
+            "A. FP—假正例，负样本被预测为正",
+            "B. TP—真正例，正样本被预测为正",
+            "C. TN—真负例，负样本被预测为负",
+            "D. FN—假负例，正样本被预测为负"
+        ],
+        "answer": "A,B,C,D",
+        "resolve": "TP、FP、TN、FN是二分类问题混淆矩阵的四个基本元素，释义分别为真正例、假正例、真负例、假负例，四个选项释义全部正确。",
+        "unit": 2,
+        "point": "混淆矩阵基础概念",
+        "level": "简单"
+    },
+    {
+        "question": "28. T-S模糊控制器中需要确定的量包括？（1.4分）",
+        "options": [
+            "A. 规则后件函数的参数",
+            "B. 输入变量的模糊划分",
+            "C. 隶属度函数的参数",
+            "D. 输出变量的论域范围",
+            "E. 模糊规则的数量"
+        ],
+        "answer": "A,B,C,D,E",
+        "resolve": "T-S模糊控制器需确定：输入、输出变量的论域范围；输入变量的模糊划分；隶属度函数的类型与参数；模糊规则的数量；以及每条规则后件（线性函数）的参数，五项共同构成完整的T-S模糊控制器结构。",
+        "unit": 3,
+        "point": "T-S模糊控制器设计",
+        "level": "困难"
+    },
+    {
+        "question": "29. 确定模糊集合隶属度函数的所有方法有（）（1.4分）",
+        "options": [
+            "A. 典型函数法",
+            "B. 模糊统计试验法",
+            "C. 二元对比排序法",
+            "D. 直觉方法",
+            "E. 专家经验法"
+        ],
+        "answer": "A,B,C,D,E",
+        "resolve": "确定模糊集合隶属度函数的常用方法包括：专家经验法（最常用）、直觉方法（基于直观判断）、二元对比排序法（通过两两比较确定）、模糊统计试验法（基于大量统计实验）、典型函数法（如三角形、梯形、高斯函数等）。",
+        "unit": 3,
+        "point": "隶属度函数确定方法",
+        "level": "中等"
+    },
+    {
+        "question": "30. 关于训练集、验证集、测试集，说法正确的有（）（1.5分）",
+        "options": [
+            "A. 三个数据集需要具备相同的输入空间",
+            "B. 测试集参与模型训练与参数调整",
+            "C. 训练集用于更新网络权重参数",
+            "D. 验证集用于超参数调优，防止模型过拟合"
+        ],
+        "answer": "A,C,D",
+        "resolve": "A正确：三个数据集需覆盖相同的输入空间以保证泛化评估的有效性；C正确：训练集用于更新网络权重参数（反向传播）；D正确：验证集用于超参数调优和防止过拟合（早停等）。B错误：测试集仅用于评估模型泛化能力，全程不参与模型训练与参数调整。",
+        "unit": 2,
+        "point": "数据集划分",
+        "level": "简单"
+    },
+    {
+        "question": "31. 模糊集合的表示方法包括（）（1.4分）",
+        "options": [
+            "A. 序偶表示法",
+            "B. 列举法",
+            "C. 隶属度函数法",
+            "D. 向量表示法",
+            "E. 扎德表示法"
+        ],
+        "answer": "A,C,D,E",
+        "resolve": "模糊集合的常用表示方法包括：序偶表示法、隶属度函数法、向量表示法（针对离散有限论域）、扎德表示法；列举法适用于经典集合，不属于模糊集合的表示方法。",
+        "unit": 3,
+        "point": "模糊集合表示方式",
+        "level": "中等"
+    },
+    {
+        "question": "32. 影响BP网络泛化能力的因素有？（1.4分）",
+        "options": [
+            "A. 训练样本数量",
+            "B. 激励函数类型",
+            "C. 网络结构复杂度",
+            "D. 初始权重值",
+            "E. 学习率大小"
+        ],
+        "answer": "A,C",
+        "resolve": "网络结构复杂度（参数数量）和训练样本数量是影响泛化能力的主要因素，参数过多或样本过少易导致过拟合。",
+        "unit": 2,
+        "point": "神经网络泛化能力",
+        "level": "困难"
+    },
+    {
+        "question": "33. 关于批量学习与增量学习的区别，正确的是？（多选）（1.4分）",
+        "options": [
+            "A. 增量学习适用于大数据集",
+            "B. 增量学习每个样本后立即更新权重",
+            "C. 批量学习收敛速度更快",
+            "D. 批量学习更新权重前遍历所有样本",
+            "E. 批量学习计算梯度使用所有样本"
+        ],
+        "answer": "A,B,D,E",
+        "resolve": "批量学习在更新权重前遍历所有样本并累积梯度，增量学习每个样本后更新，适用于大数据集。收敛速度因情况而异，并非批量一定更快，故C不选。",
+        "unit": 2,
+        "point": "批量/增量学习",
+        "level": "中等"
+    },
+    {
+        "question": "34. 水箱液位模糊控制系统的智能性体现在哪些方面？（1.4分）",
+        "options": [
+            "A. 通过根轨迹法优化极点位置",
+            "B. 使用模糊集合理论处理不确定性",
+            "C. 自动调整PID参数",
+            "D. 无需建立精确的数学模型",
+            "E. 基于专家经验设计控制规则"
+        ],
+        "answer": "B,D,E",
+        "resolve": "水箱液位模糊控制系统的“智能性”体现在：利用模糊集合理论处理液位、误差等变量中的不确定性（B）；不需要像传统控制那样建立被控对象精确的数学模型（D）；控制规则基于操作人员/专家的经验总结而成（E）。根轨迹法属于经典控制理论中基于精确模型的分析方法（A），自动调参PID属于自适应PID范畴而非模糊控制本身的特征（C），故均不选。",
+        "unit": 4,
+        "point": "水箱模糊控制实例",
+        "level": "中等"
+    },
+    {
+        "question": "35. 模糊集合的表示方法中，扎德表示法适用于（）（1.5分）",
+        "options": [
+            "A. 连续论域",
+            "B. 离散论域",
+            "C. 以上都适用",
+            "D. 有限论域",
+            "E. 无限论域"
+        ],
+        "answer": "A,B,C,D,E",
+        "resolve": "扎德（Zadeh）表示法以∑µ(xi)/xi（离散）或∫µ(x)/x（连续）的形式表示模糊集合，既可用于离散、有限论域，也可推广到连续、无限论域，应用范围广泛。",
+        "unit": 3,
+        "point": "扎德表示法适用范围",
+        "level": "简单"
+    },
+    {
+        "question": "36. 模糊控制器设计的基本步骤包括以下哪些？（1.5分）",
+        "options": [
+            "A. 设计模糊控制规则",
+            "B. 确定模糊化方法",
+            "C. 确定去模糊化方法",
+            "D. 确定输入、输出变量",
+            "E. 确定量化因子和比例因子"
+        ],
+        "answer": "A,B,C,D,E",
+        "resolve": "模糊控制器的设计一般包括：确定输入、输出变量；确定输入变量的量化因子和输出变量的比例因子；选择模糊化方法；设计模糊控制规则（模糊规则库）；选择去模糊化（清晰化）方法，五项均不可缺少。",
+        "unit": 3,
+        "point": "模糊控制器完整设计流程",
+        "level": "中等"
+    },
+    {
+        "question": "37. T-S模糊模型辨识的核心内容包括？（1.4分）",
+        "options": [
+            "A. 确定模糊规则的数量",
+            "B. 确定输入输出变量的数量",
+            "C. 确定隶属度函数的类型和参数",
+            "D. 确定规则后件函数的参数",
+            "E. 确定控制器的采样周期"
+        ],
+        "answer": "A,B,C,D",
+        "resolve": "T-S模糊模型的辨识（建模）核心内容包括：结构辨识（确定输入输出变量数量、模糊规则数量）和参数辨识（确定前提部分隶属度函数的类型与参数，以及后件部分线性函数的参数）。“控制器的采样周期”属于控制系统实现层面的工程参数，并非T-S模型辨识本身的核心内容，故不选E。",
+        "unit": 3,
+        "point": "T-S模型辨识",
+        "level": "困难"
+    },
+    {
+        "question": "38. 模糊控制系统由模糊控制器、输入输出接口、______、被控对象和测量变送装置等五个部分组成。（2.0分）",
+        "options": [],
+        "answer": "执行机构",
+        "resolve": "模糊控制系统的五个组成部分分别是模糊控制器、输入输出接口、执行机构、被控对象和测量变送装置。",
+        "unit": 3,
+        "point": "模糊控制系统组成",
+        "level": "简单"
+    },
+    {
+        "question": "39. 单层感知器的学习算法采用______学习策略，通过调整______和______参数实现训练。（2.0分）",
+        "options": [],
+        "answer": "有监督的纠错、权重、偏置",
+        "resolve": "学习算法基于有监督的纠错策略，通过比较预测值与真实标签，调整权重和偏置参数以减小误差。",
+        "unit": 2,
+        "point": "单层感知器训练参数",
+        "level": "中等"
+    },
+    {
+        "question": "40. 拟合、回归类任务中，最常用的性能指标与损失函数是______。（2.0分）",
+        "options": [],
+        "answer": "均方误差（MSE）",
+        "resolve": "回归/拟合任务的预测值是连续值，最常用的性能指标和损失函数是均方误差（Mean Squared Error，MSE），即预测值与真实值之差的平方的均值，该指标可微、易于优化，且对较大误差给予更大的惩罚。",
+        "unit": 2,
+        "point": "回归损失函数",
+        "level": "简单"
+    },
+    {
+        "question": "41. 已知单层感知器的输入向量 x=[2, −1]ᵗ，权重向量 w=[1, 2]ᵗ，偏置 b=−1，采用二元阈值激活函数 f(net)={1, net≥0; 0, net<0}，计算该感知器的系统输出 y = f(w·x + b)。（2.0分）",
+        "options": [],
+        "answer": "y = 0",
+        "resolve": "感知器先计算净输入 net = w₁x₁ + w₂x₂ + b = 1×2 + 2×(−1) + (−1) = 2 − 2 − 1 = −1，再代入二元阈值函数：因为 net<0，所以输出 y=0。",
+        "unit": 2,
+        "point": "感知器输出计算",
+        "level": "中等"
+    },
+    {
+        "question": "42. 在神经网络的数据预处理中，对输入数据进行________________可以加快训练速度并提高模型性能。（2.0分）",
+        "options": [],
+        "answer": "归一化处理",
+        "resolve": "对输入数据进行归一化（或标准化）处理，可以消除不同特征之间量纲和数值范围的差异，使各特征处于相近的尺度，从而加快梯度下降的收敛速度，避免某些特征因数值过大而主导训练过程，提高模型的训练效率与性能。",
+        "unit": 2,
+        "point": "数据预处理",
+        "level": "简单"
+    },
+    {
+        "question": "43. 去模糊化中，取隶属度函数曲线与横坐标围成面积重心的方法称为______。（2.0分）",
+        "options": [],
+        "answer": "重心法（或加权平均法）",
+        "resolve": "重心法（Center of Gravity / Centroid Method）是去模糊化最常用的方法之一，通过计算隶属度函数曲线与横坐标围成面积的重心坐标作为清晰输出值，公式为 u* = ∫x·μ(x)dx / ∫μ(x)dx。",
+        "unit": 3,
+        "point": "去模糊化方法",
+        "level": "中等"
+    },
+    {
+        "question": "44. RBF神经网络的隐含层激活函数是______。（2.0分）",
+        "options": [],
+        "answer": "径向基函数",
+        "resolve": "RBF（Radial Basis Function）神经网络的隐含层激活函数是径向基函数，最常用的是高斯函数 φ(r)=exp(-r²/(2σ²))，其中r为输入到中心的距离。与BP网络使用Sigmoid不同，RBF具有局部响应特性。",
+        "unit": 2,
+        "point": "RBF网络激活函数",
+        "level": "简单"
+    },
+    {
+        "question": "45. 正则化RBF网络的最佳逼近特性体现在同时满足对样本的______和逼近曲线的______。（2.0分）",
+        "options": [],
+        "answer": "逼近误差、光滑性",
+        "resolve": "正则化RBF网络的最佳逼近特性要求在样本误差和曲线光滑性之间取得平衡。",
+        "unit": 2,
+        "point": "正则化RBF特性",
+        "level": "困难"
+    },
+    {
+        "question": "46. ______训练时，误差反向传播调整的是输入层数据。（2.0分）",
+        "options": [],
+        "answer": "BP神经网络",
+        "resolve": "反向传播（Back Propagation）算法在训练时，误差从输出层反向传播到输入层，逐层更新网络权值（权重参数）。题目表述虽为“调整输入层数据”不够严谨，实际更新的是输入层到隐含层之间的连接权值。",
+        "unit": 2,
+        "point": "BP反向传播原理",
+        "level": "中等"
+    },
+    {
+        "question": "47. 线性神经网络的参数学习算法LMS又称为______算法或Delta Rule。（2.0分）",
+        "options": [],
+        "answer": "Widrow-Hoff学习",
+        "resolve": "LMS（Least Mean Square）算法由Widrow和Hoff提出，又称Widrow-Hoff学习算法或Delta Rule（δ规则），是最小化均方误差的自适应滤波算法，也用于Adaline网络的权值调整。",
+        "unit": 2,
+        "point": "LMS算法别名",
+        "level": "简单"
+    },
+    {
+        "question": "48. 两个定义在不同论域上的模糊集合的元素之间也可以进行交并等运算。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "B",
+        "resolve": "模糊集合的交、并、补等运算是建立在“同一论域”基础之上的，只有定义在相同论域上的模糊集合才能直接进行逐元素的交、并运算；定义在不同论域上的模糊集合不能直接进行此类运算，故本题说法错误。",
+        "unit": 3,
+        "point": "模糊集合运算前提",
+        "level": "中等"
+    },
+    {
+        "question": "49. 模糊控制就是不精确的控制。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "B",
+        "resolve": "模糊控制是利用模糊集合理论和模糊逻辑，模拟人类基于经验进行控制决策的一种智能控制方法，其本质是处理“不确定性”和语言变量描述的控制问题，控制效果是精确且可设计的，并不等同于“不精确的控制”，故本题说法错误。",
+        "unit": 3,
+        "point": "模糊控制概念辨析",
+        "level": "简单"
+    },
+    {
+        "question": "50. 模糊推理是在获得先验经验的基础上，当输入变为新的模糊集合的时候计算其输出的过程。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "A",
+        "resolve": "模糊推理（近似推理）正是利用已经建立好的模糊规则（先验经验/知识），当系统输入是一个新的模糊集合时，按照合成规则（如max-min合成）计算并得到相应的模糊输出，这正是模糊推理过程的定义，故本题说法正确。",
+        "unit": 3,
+        "point": "模糊推理定义",
+        "level": "中等"
+    },
+    {
+        "question": "51. T-S模糊模型是由美国学者提出的。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "B",
+        "resolve": "T-S模糊模型由日本学者Takagi（高木）和Sugeno（菅野）于1985年提出，并非美国学者，故本题说法错误。",
+        "unit": 3,
+        "point": "T-S模糊模型背景",
+        "level": "简单"
+    },
+    {
+        "question": "52. 神经网络用于系统正模型辨识的结构只有串联结构一种。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "B",
+        "resolve": "神经网络用于系统正模型辨识时常见结构包括串联结构、并联结构、串-并联结构等多种形式，并不只有串联结构一种，故本题说法错误。",
+        "unit": 2,
+        "point": "神经网络模型辨识结构",
+        "level": "困难"
+    },
+    {
+        "question": "53. 经典集合的隶属度函数只能取0或1，而模糊集合的隶属度函数可以取[0,1]区间内的任意值。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "A",
+        "resolve": "经典集合采用二值逻辑，元素要么属于集合（隶属度为1），要么不属于集合（隶属度为0）；模糊集合采用多值逻辑，隶属度函数取值范围为[0,1]，表示元素属于集合的程度。这是两者最根本的区别。",
+        "unit": 3,
+        "point": "经典集合与模糊集合区别",
+        "level": "简单"
+    },
+    {
+        "question": "54. 神经网络训练完成之后如果出现每次运行结果都不一样的情况，说明模型并不稳定，训练样本数据偏少。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "A",
+        "resolve": "神经网络每次运行结果不一致，通常源于：权值随机初始化不同、训练样本数据偏少导致模型不稳定/过拟合、随机梯度下降的随机性。增加训练数据、设置固定随机种子可缓解此问题。",
+        "unit": 2,
+        "point": "模型稳定性分析",
+        "level": "中等"
+    },
+    {
+        "question": "55. F1-Score是精确率和召回率的调和平均数，能综合评价分类模型性能。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "A",
+        "resolve": "F1-Score = 2·(Precision·Recall) / (Precision + Recall)，是精确率和召回率的调和平均数，能综合反映分类模型在正类识别上的性能，特别适用于类别不平衡场景。",
+        "unit": 2,
+        "point": "分类评价指标F1",
+        "level": "简单"
+    },
+    {
+        "question": "56. 智能控制是一门新兴的交叉学科，在机器人控制中的应用和在过程控制中的应用。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "A",
+        "resolve": "智能控制融合了人工智能、控制理论、运筹学等多学科知识，是一门新兴交叉学科，广泛应用于机器人控制、过程控制等领域。",
+        "unit": 1,
+        "point": "智能控制学科属性",
+        "level": "简单"
+    },
+    {
+        "question": "57. 激活函数是表征神经元对输入信号的发送形式和强度，激活函数有Sigmoid、阈值函数等多种类型。（2.0分）",
+        "options": [
+            "A. 对",
+            "B. 错"
+        ],
+        "answer": "A",
+        "resolve": "激活函数决定神经元对输入信号的响应形式和强度。常见类型包括Sigmoid、Tanh、ReLU、阈值函数（阶跃函数）、Softmax等，不同激活函数赋予网络不同的非线性表达能力。",
+        "unit": 2,
+        "point": "神经元激活函数",
+        "level": "中等"
+    }
+]
+
+
+            
+let allQuestion = [];
+let filterQuestion = [];
+let currentIndex = 0;
+// 错题本地存储
+let errorBank = JSON.parse(localStorage.getItem('errorBank')) || [];
+// 作答记录本地持久化，刷新页面才会清空
+let answerRecord = JSON.parse(localStorage.getItem('answerRecord')) || {};
+// 视图标记 true=背诵视图 false=刷题视图
+let isReciteView = false;
+
+const unitInfo = {
+    0: "【全部章节】合并所有题库，可专项、随机、错题复习",
+    1: "【第一章 P1 智能控制概述】经典/现代/智能控制区别、智能控制核心特点",
+    2: "【第二章 P2 神经网络基础】感知器、LMS、BP、RBF、模型评估、数据集划分",
+    3: "【第三章 P3 模糊控制理论】模糊集合、隶属度、α截集、模糊推理、Mamdani/T-S模型、模糊控制器设计",
+    4: "【第四章 P4 模糊控制实例】水箱液位模糊控制系统原理与工程应用",
+    7: "【判断题专项】智能控制、神经网络、模糊控制综合判断习题",
+    'error': "【筛选后错题集】针对性巩固薄弱题目",
+    'random': "【随机试卷】自定义题量/章节/难度随机组卷刷题",
+    'weak': "【AI薄弱推送】根据错题自动匹配同章节同类知识点题目"
+};
+
+// 页面加载初始化题库
+window.onload = loadBuiltInBank;
+function loadBuiltInBank() {
+    allQuestion = [...builtInQuestionBank];
+    filterQuestion = [...allQuestion];
+    currentIndex = 0;
+    document.getElementById('tipText').innerHTML = `<b>加载完成，总题量：${allQuestion.length}（单选/判断/填空），历史作答已自动读取</b>`;
+    renderQuestion();
+}
+
+// 保存作答记录到本地存储
+function saveRecord(qTitle, userAns, isRight) {
+    answerRecord[qTitle] = { userAns, isRight };
+    localStorage.setItem('answerRecord', JSON.stringify(answerRecord));
+}
+
+// 清空全部作答记录
+function clearAllRecord() {
+    if (confirm("确认清空所有历史作答记录？刷新页面不会自动清空，仅手动清除")) {
+        answerRecord = {};
+        localStorage.removeItem('answerRecord');
+        document.getElementById('tipText').innerHTML = `<b>全部作答记录已清空</b>`;
+        if(!isReciteView) renderQuestion();
+    }
+}
+
+// 填空题提交逻辑
+function submitFillAnswer() {
+    const item = filterQuestion[currentIndex];
+    const inputDom = document.getElementById('fillInputBox');
+    const userAns = inputDom.value.trim();
+    const rightAns = item.answer;
+    const isRight = userAns === rightAns;
+    saveRecord(item.question, userAns, isRight);
+    renderQuestion();
+}
+
+// 单选/判断题点击选择逻辑
+function selectOption(optText) {
+    const item = filterQuestion[currentIndex];
+    const userAnswer = optText.charAt(0);
+    const rightAnswer = item.answer;
+    const isRight = userAnswer === rightAnswer;
+    saveRecord(item.question, userAnswer, isRight);
+    renderQuestion();
+}
+
+// 渲染刷题题目视图
+function renderQuestion() {
+    const countDom = document.getElementById('countText');
+    const qBox = document.getElementById('questionBox');
+    const pageBtn = document.getElementById('pageBtns');
+    pageBtn.innerHTML = `<button class="gray" onclick="prev()">上一题</button><span>可自由切换题目，作答自动保存</span><button class="blue" onclick="next()">下一题</button>`;
+
+    if (filterQuestion.length === 0) {
+        countDom.innerHTML = "<div>暂无试题</div>";
+        qBox.innerHTML = "";
+        return;
+    }
+    countDom.innerHTML = `总题量：${filterQuestion.length}，当前题号：${currentIndex + 1}/${filterQuestion.length}`;
+    const item = filterQuestion[currentIndex];
+    const history = answerRecord[item.question];
+    let html = `<h3>${item.question}</h3>`;
+    const levelText = item.level || (item.unit === 7 ? "中等" : "未标注");
+    html += `<p style="color:#888">考点：${item.point} | 章节：第${item.unit}章 | 难度：${levelText}</p>`;
+
+    if (item.options && item.options.length > 0) {
+        const isJudge = item.options.length === 2 && (item.options[0] === "A. 对");
+        item.options.forEach(opt => {
+            const optPrefix = opt.charAt(0);
+            let cls = isJudge ? "opt-item opt-judge" : "opt-item";
+            if (history) {
+                if (optPrefix === history.userAns && !history.isRight) cls += " opt-wrong";
+                if (optPrefix === item.answer) cls += " opt-right";
+            }
+            html += `<div class="${cls}" onclick="selectOption('${opt}')">${opt}</div>`;
+        })
+    } else {
+        const fillVal = history ? history.userAns : "";
+        html += `<input id="fillInputBox" class="fill-input" placeholder="请输入填空答案" value="${fillVal}">`;
+        html += `<button class="blue" onclick="submitFillAnswer()">提交填空答案</button>`;
+    }
+
+    if (history) {
+        html += `<div class="answer-wrap" style="margin-top:16px;color:#22863a">参考答案：${item.answer}</div>
+                 <div class="answer-wrap" style="margin-top:8px;color:#666">解析：${item.resolve}</div>
+                 <p style="margin-top:10px; font-weight:bold; color:${history.isRight ? '#2d882d' : '#c42828'}">你填写/选择的答案：${history.userAns}【${history.isRight ? "正确" : "错误"}】</p>`;
+    }
+    qBox.innerHTML = html;
+}
+
+// 生成背诵全文文本
+function generateReciteText() {
+    let text = "===== 智能控制背诵整合题库 =====\n\n";
+    filterQuestion.forEach((q, idx) => {
+        text += `【第${idx + 1}题】${q.question}\n`;
+        if (q.options.length > 0) text += `选项：${q.options.join("  ")}\n`;
+        text += `标准答案：${q.answer}\n解析：${q.resolve}\n\n`;
+    })
+    return text;
+}
+
+// 切换到背诵文本视图（无弹窗，直接页面展示）
+function switchReciteView() {
+    isReciteView = true;
+    document.getElementById('mainView').style.display = 'none';
+    document.getElementById('reciteView').style.display = 'block';
+    const text = generateReciteText();
+    document.getElementById('reciteTextContent').innerText = text;
+    document.getElementById('tipText').innerHTML = `<b>背诵模式：当前筛选共${filterQuestion.length}道题目，全文可复制</b>`;
+}
+
+// 切回刷题视图
+function switchQuizView() {
+    isReciteView = false;
+    document.getElementById('reciteView').style.display = 'none';
+    document.getElementById('mainView').style.display = 'block';
+    document.getElementById('tipText').innerHTML = `<b>回到刷题界面，可自由作答翻页</b>`;
+}
+
+// 一键复制背诵全部文本
+function copyReciteAllText() {
+    const text = generateReciteText();
+    navigator.clipboard.writeText(text).then(()=>{
+        alert("全部背诵知识点文本已复制到剪贴板！");
+    }).catch(()=>{
+        // 兼容低版本浏览器
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        alert("复制完成！");
+    })
+}
+
+// 自由翻页函数
+function prev() {
+    currentIndex = currentIndex > 0 ? currentIndex - 1 : filterQuestion.length - 1;
+    renderQuestion();
+}
+function next() {
+    currentIndex = currentIndex < filterQuestion.length - 1 ? currentIndex + 1 : 0;
+    renderQuestion();
+}
+
+// 章节筛选
+function filterUnit(unitNum) {
+    filterQuestion = unitNum === 0 ? [...allQuestion] : allQuestion.filter(i => i.unit == unitNum);
+    currentIndex = 0;
+    document.getElementById('tipText').innerHTML = `<b>${unitInfo[unitNum]}</b>`;
+    // 筛选后自动刷新对应视图
+    if(isReciteView){
+        const text = generateReciteText();
+        document.getElementById('reciteTextContent').innerText = text;
+    }else{
+        renderQuestion();
+    }
+}
+
+// 题号跳转
+function jumpQuestion() {
+    const num = +document.getElementById('jumpNum').value;
+    if (isNaN(num) || num < 1 || num > filterQuestion.length) {
+        document.getElementById('tipText').innerHTML = `<b>题号范围1~${filterQuestion.length}</b>`;
+        return;
+    }
+    currentIndex = num - 1;
+    renderQuestion();
+}
+
+// 随机组卷弹窗
+function openRandomModal() { document.getElementById('randomModal').style.display = 'flex'; }
+function closeRandomModal() { document.getElementById('randomModal').style.display = 'none'; }
+function createRandomPaper() {
+    const count = +document.getElementById('randCount').value;
+    const selUnit = +document.getElementById('randUnit').value;
+    const selLevel = document.getElementById('randLevel').value;
+    let pool = [...allQuestion];
+    if (selUnit != 0) pool = pool.filter(i => i.unit == selUnit);
+    if (selLevel != 'all') pool = pool.filter(i => i.level == selLevel);
+    // 洗牌算法打乱题库
+    for (let i = pool.length - 1; i > 0; i--) {
+        const r = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[r]] = [pool[r], pool[i]];
+    }
+    filterQuestion = pool.slice(0, Math.min(count, pool.length));
+    currentIndex = 0;
+    closeRandomModal();
+    document.getElementById('tipText').innerHTML = `<b>${unitInfo['random']}</b>`;
+    if(isReciteView){
+        const text = generateReciteText();
+        document.getElementById('reciteTextContent').innerText = text;
+    }else{
+        renderQuestion();
+    }
+}
+
+// 错题弹窗
+function openErrorModal() { document.getElementById('errorModal').style.display = 'flex'; }
+function closeErrorModal() { document.getElementById('errorModal').style.display = 'none'; }
+function filterErrorBank() {
+    const selUnit = +document.getElementById('errUnit').value;
+    const selLevel = document.getElementById('errLevel').value;
+    let pool = [...errorBank];
+    if (selUnit != 0) pool = pool.filter(i => i.unit == selUnit);
+    if (selLevel != 'all') pool = pool.filter(i => i.level == selLevel);
+    filterQuestion = pool;
+    currentIndex = 0;
+    closeErrorModal();
+    document.getElementById('tipText').innerHTML = `<b>${unitInfo['error']}</b>`;
+    if(isReciteView){
+        const text = generateReciteText();
+        document.getElementById('reciteTextContent').innerText = text;
+    }else{
+        renderQuestion();
+    }
+}
+
+// 添加当前题到错题集
+function addCurrentToError() {
+    const item = filterQuestion[currentIndex];
+    const exist = errorBank.some(q => q.question === item.question);
+    if (!exist) {
+        errorBank.push(item);
+        localStorage.setItem('errorBank', JSON.stringify(errorBank));
+        document.getElementById('tipText').innerHTML = `<b>已加入错题集</b>`;
+    } else {
+        document.getElementById('tipText').innerHTML = `<b>该题已存在错题集</b>`;
+    }
+}
+
+// AI薄弱同类题推送
+function pushWeakQues() {
+    if (errorBank.length === 0) {
+        document.getElementById('tipText').innerHTML = `<b>暂无错题，无法智能推送同类题</b>`;
+        return;
+    }
+    const lastErr = errorBank[errorBank.length - 1];
+    const weakList = allQuestion.filter(i => i.unit === lastErr.unit && i.point === lastErr.point);
+    if (weakList.length === 0) {
+        document.getElementById('tipText').innerHTML = `<b>暂无匹配该薄弱考点的拓展题目</b>`;
+        return;
+    }
+    filterQuestion = weakList;
+    currentIndex = 0;
+    document.getElementById('tipText').innerHTML = `<b>${unitInfo['weak']}</b>`;
+    if(isReciteView){
+        const text = generateReciteText();
+        document.getElementById('reciteTextContent').innerText = text;
+    }else{
+        renderQuestion();
+    }
+}
+</script>
+</body>
+</html>
